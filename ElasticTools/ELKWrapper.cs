@@ -1,4 +1,6 @@
 ﻿using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Nest;
 using Newtonsoft.Json;
@@ -29,15 +31,15 @@ namespace ElasticTools
 
         public ELKWrapper(
             ElasticSearchSettings settingsAccessor,
-             string indexName,
-             string aliasName = null,
-            Func<Type, JsonConverter> customSerializer = null)
+            string indexName,
+            string? aliasName = null,
+            Func<Type, JsonConverter>? customSerializer = null)
         {
             try
             {
-                _settings = settingsAccessor;
-                _aliasName = string.IsNullOrEmpty(aliasName) ? indexName : aliasName;
+                _settings = settingsAccessor ?? throw new ArgumentNullException(nameof(settingsAccessor));
                 _indexName = indexName ?? throw new ArgumentNullException(nameof(indexName));
+                _aliasName = string.IsNullOrEmpty(aliasName) ? indexName : aliasName;
                 // Create the connection pool based on the alias
                 IConnectionPool pool;
                 if (_settings.SingleNode)
@@ -53,31 +55,41 @@ namespace ElasticTools
 
                 var settings = new ConnectionSettings(pool, (builtin, s) =>
                 {
-                    var serializer = customSerializer?.Invoke(typeof(T));
+                    // ElasticJsonSerializer ignores a null converter, so callers may omit customSerializer.
+                    return new ElasticJsonSerializer(customSerializer?.Invoke(typeof(T)));
+                });
 
-                    if (serializer != null && serializer is ElasticJsonSerializer)
-                    {
-                        return new ElasticJsonSerializer(serializer);
-                    }
-
-                    return new ElasticJsonSerializer();
-                })
-                .BasicAuthentication(_settings.Username, _settings.Password)
-                .ServerCertificateValidationCallback((o, certificate, chain, errors) => true)
+                settings.BasicAuthentication(_settings.Username, _settings.Password)
                 .DefaultIndex(_aliasName) // Use the alias as the default index
                 .DefaultMappingFor<T>(m => m
                     .IndexName(_indexName)
                 )
                 .DisableDirectStreaming()
                 .PrettyJson()
-                .DefaultFieldNameInferrer(p => char.ToLowerInvariant(p[0]) + p.Substring(1))
-                .OnRequestCompleted(apiCallDetails =>
+                .DefaultFieldNameInferrer(p => char.ToLowerInvariant(p[0]) + p.Substring(1));
+
+                // Default behaviour is platform certificate validation. Both branches below are explicit opt-in.
+                if (_settings.AllowInsecureTls)
                 {
-                    Debug.WriteLine(apiCallDetails.Uri + "\n" +
-                                    (apiCallDetails.RequestBodyInBytes != null
-                                        ? Encoding.UTF8.GetString(apiCallDetails.RequestBodyInBytes)
-                                        : ""));
-                });
+                    settings.ServerCertificateValidationCallback((o, certificate, chain, errors) => true);
+                }
+                else if (_settings.TrustedCertificateFingerprints.Count > 0)
+                {
+                    var pinned = _settings.TrustedCertificateFingerprints;
+                    settings.ServerCertificateValidationCallback((o, certificate, chain, errors) =>
+                        certificate is X509Certificate2 cert && HasTrustedFingerprint(cert, pinned));
+                }
+
+                if (_settings.EnableRequestTracing)
+                {
+                    settings.OnRequestCompleted(apiCallDetails =>
+                    {
+                        Debug.WriteLine(apiCallDetails.Uri + "\n" +
+                                        (apiCallDetails.RequestBodyInBytes != null
+                                            ? Encoding.UTF8.GetString(apiCallDetails.RequestBodyInBytes)
+                                            : ""));
+                    });
+                }
 
                 _client = new ElasticClient(settings);
 
@@ -138,7 +150,7 @@ namespace ElasticTools
         public async Task<IList<T>> ScrollSearchAsync(
              Func<QueryContainerDescriptor<T>, QueryContainer> queryFunc,
              Func<SortDescriptor<T>, IPromise<IList<ISort>>> sortFunc,
-             Func<AggregationContainerDescriptor<T>, IAggregationContainer> aggregationFunc = null,
+             Func<AggregationContainerDescriptor<T>, IAggregationContainer>? aggregationFunc = null,
              int pageSize = 1000,
              int pageIndex = 0,
              string scrollTime = "1m")
@@ -269,7 +281,7 @@ namespace ElasticTools
         /// </summary>
         /// <param name="documentId">The ID of the document to retrieve.</param>
         /// <returns>The retrieved document.</returns>
-        public T GetDocumentById(string documentId)
+        public T? GetDocumentById(string documentId)
         {
             try
             {
@@ -442,6 +454,20 @@ namespace ElasticTools
                 .Select(attr => char.ToLowerInvariant(attr.Name[0]) + attr.Name.Substring(1));
         }
 
+
+        private static bool HasTrustedFingerprint(X509Certificate2 certificate, IReadOnlyList<string> fingerprints)
+        {
+            var actual = Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256));
+            foreach (var candidate in fingerprints)
+            {
+                var normalised = candidate.Replace(":", "").Replace("-", "").Trim();
+                if (string.Equals(normalised, actual, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         private void HandleElasticsearchException(IResponse response, string operation)
         {

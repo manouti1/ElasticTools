@@ -17,7 +17,7 @@ namespace ElasticTools
         /// Initializes a new instance of the <see cref="ElasticJsonSerializer"/> class.
         /// </summary>
         /// <param name="customConverter">Optional custom JSON converter.</param>
-        public ElasticJsonSerializer(JsonConverter customConverter = null)
+        public ElasticJsonSerializer(JsonConverter? customConverter = null)
         {
             _jsonSerializerSettings = new JsonSerializerSettings
             {

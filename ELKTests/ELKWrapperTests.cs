@@ -12,16 +12,18 @@ namespace ELKTests
     [TestClass]
     public class ELKWrapperTests
     {
-        private const string ElasticsearchUrl = "https://localhost:9200";
         private const string IndexAlias = "test_alias";
         private const string IndexName = "test_index";
 
-        // Test settings for Elasticsearch
-        private static readonly ElasticSearchSettings TestSettings = new ElasticSearchSettings
+        // Credentials come from the environment so CI can inject them; the defaults suit a local dev container.
+        private static readonly ElasticSearchSettings TestSettings = new()
         {
-            Url = ElasticsearchUrl,
-            Username = "admin",
-            Password = "admin"
+            Url = Environment.GetEnvironmentVariable("ELASTIC_URL") ?? "https://localhost:9200",
+            Username = Environment.GetEnvironmentVariable("ELASTIC_USER") ?? "elastic",
+            Password = Environment.GetEnvironmentVariable("ELASTIC_PASS") ?? "changeme",
+            SingleNode = true,
+            // The test container presents a self-signed certificate. Production callers must not set this.
+            AllowInsecureTls = true
         };
 
 
