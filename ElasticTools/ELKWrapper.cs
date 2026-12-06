@@ -64,7 +64,6 @@ namespace ElasticTools
                 .DefaultMappingFor<T>(m => m
                     .IndexName(_indexName)
                 )
-                .DisableDirectStreaming()
                 .PrettyJson()
                 .DefaultFieldNameInferrer(p => char.ToLowerInvariant(p[0]) + p.Substring(1));
 
@@ -82,6 +81,8 @@ namespace ElasticTools
 
                 if (_settings.EnableRequestTracing)
                 {
+                    // Bodies are only buffered so the trace below can read them; without this NEST streams them away.
+                    settings.DisableDirectStreaming();
                     settings.OnRequestCompleted(apiCallDetails =>
                     {
                         Debug.WriteLine(apiCallDetails.Uri + "\n" +
