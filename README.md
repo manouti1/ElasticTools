@@ -1,19 +1,23 @@
-# ELKWrapper  
+# ElasticTools
 
-ELKWrapper is a .NET library for simplified interactions with Elasticsearch.
+ElasticTools is a .NET library for simplified interactions with Elasticsearch.
+The entry point is the generic `ELKWrapper<T>` class; the name is historical and
+covers Elasticsearch only, not Logstash or Kibana.
 
   
 
 ## Installation
 
-Install the ELKWrapper library using NuGet Package Manager:
+Install the ElasticTools library using NuGet Package Manager:
 
       
-    dotnet add  package  ELKWrapper
+    dotnet add  package  ElasticTools
 
 ## **Usage**
 
 **Initialize ELKWrapper:**
+
+    using ElasticTools;
 
     var elkWrapper  =  new  ELKWrapper<MyDocument>(settings, "myIndex", "myAlias");
 
@@ -66,7 +70,13 @@ Configure ELKWrapper  with  an  instance  of  ElasticSearchSettings:
     
     Password =  "your-password",
     
-    // Add  other  settings...
+    // TLS validation is on by default. Opt in explicitly if you need otherwise:
+    
+    // AllowInsecureTls = true,          // skips certificate validation entirely
+    
+    // TrustedCertificateFingerprints = new[] { "SHA256-of-your-self-signed-cert" },
+    
+    // EnableRequestTracing = true,      // writes request bodies to Debug; may contain personal data
     
     };
 

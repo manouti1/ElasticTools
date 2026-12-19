@@ -5,7 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <PackageId>ELKWrapper</PackageId>
+    <PackageId>ElasticTools</PackageId>
+    <AssemblyName>ElasticTools</AssemblyName>
+    <RootNamespace>ElasticTools</RootNamespace>
     <Version>1.0.0</Version>
     <Authors>Mohamad Anouti</Authors>
     <Company>Mohamad Anouti</Company>
@@ -13,10 +15,10 @@
     <Description>Generic Elasticsearch wrapper over NEST for CRUD, scroll search, alias management and optimistic-concurrency updates.</Description>
 
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/manouti1/ELKWrapper</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/manouti1/ELKWrapper</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/manouti1/ElasticTools</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/manouti1/ElasticTools</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageTags>elasticsearch;nest;search;logging;elk</PackageTags>
+    <PackageTags>elasticsearch;nest;elasticsearch-client;search;indexing;elk;csharp;dotnet</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
 
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
