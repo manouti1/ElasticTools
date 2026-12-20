@@ -50,8 +50,9 @@ namespace ELKTests
                 elkWrapper.IndexDocument(person);
             }
 
-            // Wait for the data to be indexed (this delay might not be necessary in a real-world scenario)
-            Thread.Sleep(1000);
+            // Writes reach a GET immediately but a search only after the next refresh, so every
+            // test has to wait on the query path it asserts against.
+            WaitForSearch(elkWrapper, people => people.Count >= 5, "the five sample documents");
         }
 
         [TestCleanup]
@@ -142,12 +143,15 @@ namespace ELKTests
             var personToUpdate = new Person { Name = "John Doe II", Age = 26, City = "New York" };
             var id = elkWrapper.IndexDocument(personToUpdate); // Index the document first
 
-            WaitForIndexing(elkWrapper, id);
+            WaitForSearch(elkWrapper, people => people.Any(p => p.Name == "John Doe II" && p.Age == 26),
+                "the initial age of 26");
 
-            var document = elkWrapper.GetDocumentById(id);
             personToUpdate.Age = 27; // Update the Age
             elkWrapper.UpdateDocument(id, personToUpdate);
-            WaitForIndexing(elkWrapper, id);
+
+            WaitForSearch(elkWrapper, people => people.Any(p => p.Name == "John Doe II" && p.Age == 27),
+                "the updated age of 27");
+
             // Assert
             var updatedPerson = elkWrapper.ScrollSearchAsync(
                 q => q.MatchPhrase(t => t.Field(f => f.Name).Query("John Doe II")),
@@ -169,20 +173,16 @@ namespace ELKTests
             var elkWrapper = new ELKWrapper<Person>(TestSettings, IndexName, IndexAlias);
 
             // Act
-            var personToDelete = new Person { Name = "Jane Doe", Age = 30, City = "Los Angeles" };
+            var personToDelete = new Person { Name = "Delete Me", Age = 31, City = "Beirut" };
             var id = elkWrapper.IndexDocument(personToDelete); // Index the document first
+
+            WaitForSearch(elkWrapper, people => people.Count == 6, "the extra document to become searchable");
+
             elkWrapper.DeleteDocument(id);
 
             // Assert
-            var deletedPerson = elkWrapper.ScrollSearchAsync(
-                q => q.Term(t => t.Field(f => f.Name).Value("Jane Doe")),
-                s => s.Descending(f => f.Age),
-                pageSize: 1,
-                pageIndex: 0,
-                scrollTime: "1m"
-            ).Result.FirstOrDefault();
-
-            Assert.IsNull(deletedPerson, "Deleted person should be null.");
+            WaitForSearch(elkWrapper, people => people.Count == 5, "the deleted document to leave search");
+            Assert.IsNull(elkWrapper.GetDocumentById(id), "Deleted document should not be retrievable.");
         }
 
         [TestMethod]
@@ -193,14 +193,17 @@ namespace ELKTests
             var personToUpdate = new Person { Name = "John Dow", Age = 26, City = "New York" };
             var documentId = elkWrapper.IndexDocument(personToUpdate); // Index the document first
 
-            // Index the existing person first
-            WaitForIndexing(elkWrapper, documentId);
+            WaitForSearch(elkWrapper, people => people.Any(p => p.Name == "John Dow" && p.Age == 26),
+                "the existing person at age 26");
 
             // Update the age
-            personToUpdate.Age = 26;
+            personToUpdate.Age = 27;
 
             // Act
             elkWrapper.UpsertDocument(documentId, personToUpdate);
+
+            WaitForSearch(elkWrapper, people => people.Any(p => p.Name == "John Dow" && p.Age == 27),
+                "the upserted age of 27");
 
             // Assert
             // Retrieve the person from Elasticsearch and assert that the age is updated
@@ -221,19 +224,20 @@ namespace ELKTests
         {
             // Arrange
             var elkWrapper = new ELKWrapper<Person>(TestSettings, IndexName, IndexAlias);
-            var newPerson = new Person { Name = "John Dow", Age = 26, City = "New York" };
-            var documentId = elkWrapper.IndexDocument(newPerson); // Index the document first
-
-            // Index the existing person first
-            WaitForIndexing(elkWrapper, documentId);
+            // Upsert against an id that does not exist yet, which is the create branch the test name promises.
+            var newPerson = new Person { Name = "Fresh Person", Age = 33, City = "Tripoli" };
+            var documentId = Guid.NewGuid().ToString();
 
             // Act
             elkWrapper.UpsertDocument(documentId, newPerson);
 
+            WaitForSearch(elkWrapper, people => people.Any(p => p.Name == "Fresh Person"),
+                "the upserted document to be created");
+
             // Assert
             // Retrieve the person from Elasticsearch and assert its properties
             var retrievedPerson = elkWrapper.ScrollSearchAsync(
-                q => q.MatchPhrase(t => t.Field(f => f.Name).Query("John Dow")),
+                q => q.MatchPhrase(t => t.Field(f => f.Name).Query("Fresh Person")),
                 s => s.Descending(f => f.Age),
                 pageSize: 1,
                 pageIndex: 0,
@@ -254,10 +258,10 @@ namespace ELKTests
 
             // Act
             var newPerson = new Person { Name = "New Person", Age = 40, City = "London" };
-            var id = elkWrapper.IndexDocument(newPerson);
+            elkWrapper.IndexDocument(newPerson);
 
-            // Wait for the document to be indexed (adjust the delay as needed)
-            Thread.Sleep(2000);
+            WaitForSearch(elkWrapper, people => people.Any(p => p.Name == "New Person"),
+                "the indexed document to be searchable");
 
             // Assert
             var indexedPerson = elkWrapper.ScrollSearchAsync(
@@ -281,8 +285,10 @@ namespace ELKTests
             // Act
             elkWrapper.CreateAlias("new_alias", IndexName);
 
-            // Assert
-            var aliasExists = elkWrapper.ScrollSearchAsync(
+            // Assert through a wrapper bound to the new alias; reading through the original one
+            // would only prove the alias that already existed.
+            var aliasWrapper = new ELKWrapper<Person>(TestSettings, IndexName, "new_alias");
+            var aliasExists = aliasWrapper.ScrollSearchAsync(
                 q => q.MatchAll(),
                 s => s.Ascending(f => f.Age),
                 pageSize: 1,
@@ -294,30 +300,29 @@ namespace ELKTests
         }
 
 
-        private static void WaitForIndexing(ELKWrapper<Person> elkWrapper, string documentId)
+        // Elasticsearch answers a GET from the translog in real time but a search only from refreshed
+        // segments, so waiting on document existence proves nothing about the search path under test.
+        private static void WaitForSearch(ELKWrapper<Person> elkWrapper, Func<IList<Person>, bool> isSearchable, string because)
         {
-            int maxAttempts = 10; // Adjust the number of attempts as needed
-            int currentAttempt = 0;
-            bool isIndexed = false;
-
-            while (currentAttempt < maxAttempts)
+            for (var attempt = 0; attempt < 50; attempt++)
             {
-                var indexedDocument = elkWrapper.GetDocumentById(documentId);
+                var people = elkWrapper.ScrollSearchAsync(
+                    q => q.MatchAll(),
+                    s => s.Descending(f => f.Age),
+                    pageSize: 100,
+                    pageIndex: 0,
+                    scrollTime: "1m"
+                ).Result;
 
-                if (indexedDocument != null)
+                if (isSearchable(people))
                 {
-                    isIndexed = true;
-                    break;
+                    return;
                 }
 
-                Thread.Sleep(500); // Adjust the sleep duration as needed
-                currentAttempt++;
+                Thread.Sleep(200);
             }
 
-            if (!isIndexed)
-            {
-                throw new TimeoutException("Document indexing did not complete within the specified time.");
-            }
+            Assert.Fail($"Timed out after 10s waiting for search to reflect {because}.");
         }
 
     }
