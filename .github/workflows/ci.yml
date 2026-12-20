@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-pack:
+    name: build, test, pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      ELASTIC_URL: http://localhost:9200
+      ELASTIC_USER: elastic
+      ELASTIC_PASS: citestpassword
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+    services:
+      elasticsearch:
+        # NEST 7.17.5 is the final release of that client line and only performs
+        # its product check against 7.x, so the container has to stay on 7.17
+        # until the library moves to Elastic.Clients.Elasticsearch.
+        image: docker.elastic.co/elasticsearch/elasticsearch:7.17.29
+        env:
+          cluster.name: ci
+          node.name: ci-node
+          discovery.type: single-node
+          ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+          xpack.security.enabled: "true"
+          xpack.security.http.ssl.enabled: "false"
+          ELASTIC_PASSWORD: citestpassword
+        ports:
+          - 9200:9200
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # Container-level health checks would need curl inside the Elasticsearch
+      # image, which is not guaranteed to be present, so the wait runs here.
+      - name: Wait for Elasticsearch
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -sf -u "$ELASTIC_USER:$ELASTIC_PASS" \
+                 "$ELASTIC_URL/_cluster/health?wait_for_status=yellow&timeout=10s" >/dev/null; then
+              echo "Elasticsearch is ready after ${attempt} attempt(s):"
+              curl -s -u "$ELASTIC_USER:$ELASTIC_PASS" "$ELASTIC_URL"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Elasticsearch never became healthy" >&2
+          exit 1
+
+      - name: Restore
+        run: dotnet restore ElasticTools.sln
+
+      - name: Build
+        run: dotnet build ElasticTools.sln -c Release --no-restore
+
+      - name: Test
+        run: >-
+          dotnet test ElasticTools.sln -c Release --no-build
+          --logger "trx;LogFileName=test-results.trx"
+
+      - name: Pack
+        run: dotnet pack ElasticTools/ElasticTools.csproj -c Release --no-build
+
+      - name: Upload NuGet package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nupkg
+          path: ElasticTools/bin/Release/*.nupkg
+          if-no-files-found: error
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-results
+          path: '**/TestResults/test-results.trx'
+          if-no-files-found: warn
