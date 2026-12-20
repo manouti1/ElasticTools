@@ -70,9 +70,9 @@ jobs:
           exit 1
 
       - name: Restore
-        # Directory.Build.props turns a high or critical advisory into a restore error once the
-        # runner's CI variable is set, which is the only reason this step can fail the job.
-        run: dotnet restore ElasticTools.sln
+        # AuditPipeline=true is what activates the advisory gate in Directory.Build.props;
+        # without it a high or critical advisory stays a warning and this step cannot fail.
+        run: dotnet restore ElasticTools.sln -p:AuditPipeline=true
 
       - name: Vulnerable package report
         # Lists what the audit found at the severities that remain warnings, so a reviewer sees

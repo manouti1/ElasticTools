@@ -58,7 +58,7 @@ These are behaviours of the current release, not intentions.
 | Control | Where |
 | ------- | ----- |
 | Dependency updates for NuGet and Actions | `.github/dependabot.yml` |
-| Restore fails on a high or critical advisory | `Directory.Build.props`, active when `CI` is set |
+| Restore fails on a high or critical advisory | `Directory.Build.props`, switched on by the CI restore |
 | Actions pinned to commit SHAs | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml` |
 | Static analysis | `.github/workflows/codeql.yml` |
 | Secret scanning and push protection | Repository settings |
