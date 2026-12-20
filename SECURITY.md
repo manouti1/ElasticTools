@@ -24,9 +24,10 @@ redact any credential you had to use to reach that cluster.
 These are behaviours of the current release, not intentions.
 
 - **Server certificate validation is on by default.** `AllowInsecureTls` and
-  `TrustedCertificateFingerprints` are explicit opt-ins, and both are applied to this client's
-  `ConnectionSettings` rather than to a process-wide handler, so a wrapper that skips validation
-  does not change TLS behaviour for the rest of the application.
+  `TrustedCertificateFingerprints` are explicit opt-ins. Both register the callback on this
+  client's `ConnectionSettings`, and constructing a wrapper with `AllowInsecureTls = true` leaves
+  the process-wide `ServicePointManager.ServerCertificateValidationCallback` untouched, so a
+  wrapper that skips validation does not change TLS behaviour for the rest of the application.
 - **Request and response bodies are not buffered or logged by default.** NEST streams them away
   unless `EnableRequestTracing` is set.
 - **Credentials do not appear in exception text.** The NEST debug view that the library embeds in
