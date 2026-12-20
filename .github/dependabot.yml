@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # ci.yml and codeql.yml reference actions by commit SHA, so this ecosystem is what keeps
+  # those pins moving instead of letting them rot.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

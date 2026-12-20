@@ -1,0 +1,51 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Catches advisories in the query suite that GitHub publishes after the last commit, when
+  # the repository itself has changed nothing.
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: analyze (csharp)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      # Writes SARIF results into the repository's code scanning tab.
+      security-events: write
+
+    steps:
+      # Pinned to commit SHAs like ci.yml; the github-actions Dependabot entry rotates them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: csharp
+
+      # C# is a compiled language, so CodeQL can only analyse what the build traps between
+      # init and analyze. No Elasticsearch instance is needed: this step never runs the tests.
+      - name: Build for CodeQL
+        run: dotnet build ElasticTools.sln -c Release
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:csharp"

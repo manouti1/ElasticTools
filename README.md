@@ -84,6 +84,14 @@ Configure ELKWrapper  with  an  instance  of  ElasticSearchSettings:
 
     var elkWrapper  =  new  ELKWrapper<MyDocument>(settings, "myIndex", "myAlias");
 
+**Security**
+
+Certificate validation is on unless you opt out, and request bodies are neither buffered nor
+logged unless `EnableRequestTracing` is set. Credentials never reach the exception text. See
+[SECURITY.md](SECURITY.md) for the supported versions, how to report a vulnerability privately,
+and what stays the caller's responsibility.
+
+
 **Contributing**
 
 Contributions are  welcome!  If  you  encounter  issues  or  have  suggestions,  please  open  an  issue  or  submit  a  pull  request.

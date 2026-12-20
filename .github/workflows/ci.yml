@@ -45,9 +45,11 @@ jobs:
           - 9200:9200
 
     steps:
-      - uses: actions/checkout@v7.0.1
+      # Actions are pinned to full commit SHAs so a tag moved on the upstream repo cannot
+      # change what runs here. The dependabot.yml github-actions entry keeps these current.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6.1.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -68,7 +70,15 @@ jobs:
           exit 1
 
       - name: Restore
+        # Directory.Build.props turns a high or critical advisory into a restore error once the
+        # runner's CI variable is set, which is the only reason this step can fail the job.
         run: dotnet restore ElasticTools.sln
+
+      - name: Vulnerable package report
+        # Lists what the audit found at the severities that remain warnings, so a reviewer sees
+        # the full picture rather than only the ones severe enough to fail the job.
+        continue-on-error: true
+        run: dotnet list ElasticTools.sln package --vulnerable --include-transitive
 
       - name: Build
         run: dotnet build ElasticTools.sln -c Release --no-restore
@@ -82,7 +92,7 @@ jobs:
         run: dotnet pack ElasticTools/ElasticTools.csproj -c Release --no-build
 
       - name: Upload NuGet package
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nupkg
           path: ElasticTools/bin/Release/*.nupkg
@@ -90,7 +100,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: '**/TestResults/test-results.trx'

@@ -1,0 +1,13 @@
+<Project>
+
+  <!--
+    Applies to every project in the solution. A high or critical package advisory fails CI
+    but stays a warning on a developer machine, so an advisory published by upstream cannot
+    block an unrelated local fix at an inconvenient hour. Audit itself needs no setting
+    here: net10.0 makes NuGetAuditMode=all the default, so transitive packages are checked.
+  -->
+  <PropertyGroup Condition="'$(CI)' == 'true'">
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
+</Project>
