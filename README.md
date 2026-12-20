@@ -1,5 +1,7 @@
 # ElasticTools
 
+[![CI](https://github.com/manouti1/ElasticTools/actions/workflows/ci.yml/badge.svg)](https://github.com/manouti1/ElasticTools/actions/workflows/ci.yml)
+
 ElasticTools is a .NET library for simplified interactions with Elasticsearch.
 The entry point is the generic `ELKWrapper<T>` class; the name is historical and
 covers Elasticsearch only, not Logstash or Kibana.
