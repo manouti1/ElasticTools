@@ -281,24 +281,21 @@ namespace ElasticTools
         /// Retrieves a document by its ID from Elasticsearch.
         /// </summary>
         /// <param name="documentId">The ID of the document to retrieve.</param>
-        /// <returns>The retrieved document.</returns>
+        /// <returns>The retrieved document, or <c>null</c> when no document has that ID.</returns>
         public T? GetDocumentById(string documentId)
         {
             try
             {
-                // Use the _client.Get method to retrieve the document by its ID
                 var getResponse = _client.Get<T>(documentId, g => g.Index(_indexName));
 
-                if (getResponse.Found)
+                if (!getResponse.IsValid && getResponse.OriginalException != null)
                 {
-                    // Return the retrieved document
-                    return getResponse.Source;
+                    HandleElasticsearchException(getResponse, "Get document");
                 }
-                else
-                {
-                    // Handle the case where the document is not found
-                    throw new Exception($"Document with ID {documentId} not found.");
-                }
+
+                // A missing document is an ordinary answer to a lookup, so it travels through the
+                // nullable return instead of an exception the caller has to string-match.
+                return getResponse.Found ? getResponse.Source : null;
             }
             catch (Exception ex)
             {
