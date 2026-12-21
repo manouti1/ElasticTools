@@ -1,9 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>netstandard2.0;net8.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- netstandard2.0 defaults to C# 7.3, which rejects the nullable annotations this library enables. -->
+    <LangVersion>latest</LangVersion>
 
     <PackageId>ElasticTools</PackageId>
     <AssemblyName>ElasticTools</AssemblyName>

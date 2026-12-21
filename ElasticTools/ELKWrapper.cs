@@ -455,7 +455,16 @@ namespace ElasticTools
 
         private static bool HasTrustedFingerprint(X509Certificate2 certificate, IReadOnlyList<string> fingerprints)
         {
-            var actual = Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256));
+            // Hashed from RawData rather than calling GetCertHash(HashAlgorithmName) and Convert.ToHexString,
+            // which only exist from .NET 5 on. A certificate hash is defined as this hash of the DER encoding,
+            // so the value is the same; computing it here keeps every target framework on one code path.
+            byte[] hash;
+            using (var sha256 = SHA256.Create())
+            {
+                hash = sha256.ComputeHash(certificate.RawData);
+            }
+
+            var actual = BitConverter.ToString(hash).Replace("-", string.Empty);
             foreach (var candidate in fingerprints)
             {
                 var normalised = candidate.Replace(":", "").Replace("-", "").Trim();
