@@ -453,26 +453,43 @@ namespace ElasticTools
         }
 
 
-        private static bool HasTrustedFingerprint(X509Certificate2 certificate, IReadOnlyList<string> fingerprints)
+        internal static bool HasTrustedFingerprint(X509Certificate2 certificate, IReadOnlyList<string> fingerprints)
         {
-            // Hashed from RawData rather than calling GetCertHash(HashAlgorithmName) and Convert.ToHexString,
-            // which only exist from .NET 5 on. A certificate hash is defined as this hash of the DER encoding,
-            // so the value is the same; computing it here keeps every target framework on one code path.
+            // Hashed from RawData on every target framework instead of calling GetCertHash(HashAlgorithmName),
+            // which exists only from .NET 5 on: one pinned fingerprint must not mean one thing on net10.0 and
+            // another on netstandard2.0. The certificate hash is defined as this hash of the DER encoding.
             byte[] hash;
             using (var sha256 = SHA256.Create())
             {
                 hash = sha256.ComputeHash(certificate.RawData);
             }
 
-            var actual = BitConverter.ToString(hash).Replace("-", string.Empty);
+            var hex = BitConverter.ToString(hash).Replace("-", string.Empty);
+            var base64 = Convert.ToBase64String(hash);
+
             foreach (var candidate in fingerprints)
             {
-                var normalised = candidate.Replace(":", "").Replace("-", "").Trim();
-                if (string.Equals(normalised, actual, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(candidate))
+                {
+                    continue;
+                }
+
+                var value = candidate.Trim();
+
+                // openssl prints the digest as AA:BB:CC...; stripping separators keeps that form usable.
+                var separatorsRemoved = value.Replace(":", string.Empty).Replace("-", string.Empty).Replace(" ", string.Empty);
+                if (separatorsRemoved.Length == hex.Length
+                    && string.Equals(separatorsRemoved, hex, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (string.Equals(value, base64, StringComparison.Ordinal))
                 {
                     return true;
                 }
             }
+
             return false;
         }
 

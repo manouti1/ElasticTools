@@ -50,8 +50,10 @@
         public bool AllowInsecureTls { get; set; }
 
         /// <summary>
-        /// Base64 SHA-256 fingerprints of certificates explicitly trusted, used instead of the platform
-        /// certificate store. The intended mechanism for private clusters with self-signed certificates.
+        /// SHA-256 certificate fingerprints explicitly trusted, used instead of the platform certificate
+        /// store. The intended mechanism for private clusters with self-signed certificates. Each entry may
+        /// be hex as <c>openssl x509 -fingerprint -sha256</c> prints it (colons and dashes optional) or
+        /// standard Base64; anything else simply never matches, so the connection fails.
         /// </summary>
         public IReadOnlyList<string> TrustedCertificateFingerprints { get; set; } = Array.Empty<string>();
 

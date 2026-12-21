@@ -76,7 +76,7 @@ Configure ELKWrapper  with  an  instance  of  ElasticSearchSettings:
     
     // AllowInsecureTls = true,          // skips certificate validation entirely
     
-    // TrustedCertificateFingerprints = new[] { "SHA256-of-your-self-signed-cert" },
+    // TrustedCertificateFingerprints = new[] { "AA:BB:CC:..." },   // from: openssl x509 -in cert.pem -noout -fingerprint -sha256
     
     // EnableRequestTracing = true,      // writes request bodies to Debug; may contain personal data
     
