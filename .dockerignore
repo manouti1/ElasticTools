@@ -1,0 +1,8 @@
+# Host build output must not enter the image: obj/project.assets.json is written for the
+# machine that restored it, and a Windows-restored assets file breaks the Linux build.
+**/bin/
+**/obj/
+**/.vs/
+**/TestResults/
+dist/
+*.user

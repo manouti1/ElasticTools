@@ -1,0 +1,43 @@
+# Local development stack for ElasticTools.
+#
+#   docker compose up -d elasticsearch     cluster on http://localhost:9200, then `dotnet test` on the host
+#   docker compose up --build tests        the whole suite inside containers, nothing installed locally
+#   docker compose run --rm pack           produces /packages/ElasticTools.1.0.0.nupkg
+#
+# The pin, the password and the security settings match .github/workflows/ci.yml deliberately:
+# a test that passes here and fails in CI is a configuration difference, not a flake.
+# xpack.security.http.ssl stays off so the suite exercises Basic authentication without runtime
+# certificates; TLS validation itself is covered by FingerprintPinningTests, which needs no cluster.
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.29
+    environment:
+      cluster.name: local
+      node.name: local-node
+      discovery.type: single-node
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      ELASTIC_PASSWORD: citestpassword
+    ports:
+      - "9200:9200"
+
+  tests:
+    build:
+      context: .
+      target: test
+    depends_on:
+      - elasticsearch
+    environment:
+      ELASTIC_URL: http://elasticsearch:9200
+      ELASTIC_USER: elastic
+      ELASTIC_PASS: citestpassword
+
+  pack:
+    build:
+      context: .
+      target: pack
+    command: ["sh", "-c", "cp /packages/*.nupkg /packages/*.snupkg /out/ && ls -l /out"]
+    volumes:
+      - ./dist:/out

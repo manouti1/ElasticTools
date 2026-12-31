@@ -92,6 +92,30 @@ logged unless `EnableRequestTracing` is set. Credentials never reach the excepti
 and what stays the caller's responsibility.
 
 
+**Development with Docker**
+
+The test suite talks to a real cluster, so the stack is defined in `compose.yaml` rather than
+mocked. The image pin, the password and the security settings are the same as in
+`.github/workflows/ci.yml`: a test that passes locally and fails in CI is a configuration
+difference, not a flake.
+
+    docker compose up -d elasticsearch     # cluster on http://localhost:9200
+    ELASTIC_URL=http://localhost:9200 ELASTIC_USER=elastic ELASTIC_PASS=citestpassword \
+      dotnet test ElasticTools.sln -c Release
+
+To run the whole suite in containers, with the GA .NET SDK instead of whatever is installed
+locally:
+
+    docker compose up --build tests
+
+On a machine whose network intercepts TLS, the image build cannot reach `api.nuget.org` because
+the container has no intercepting root certificate; use the two-command host route above, which
+shares the same cluster.
+
+`docker compose run --rm pack` writes `ElasticTools.1.0.0.nupkg` and its symbols package into
+`./dist`. Source control is deliberately included in the image build context, because
+SourceLink reads the current commit and a package packed without it loses step-into-source.
+
 **Contributing**
 
 Contributions are  welcome!  If  you  encounter  issues  or  have  suggestions,  please  open  an  issue  or  submit  a  pull  request.
