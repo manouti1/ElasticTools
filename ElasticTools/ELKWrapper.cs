@@ -139,15 +139,15 @@ namespace ElasticTools
         }
 
         /// <summary>
-        /// Performs a scroll search in Elasticsearch.
+        /// Pages through a query using the Elasticsearch scroll API.
         /// </summary>
         /// <param name="queryFunc">Function to define the query.</param>
         /// <param name="sortFunc">Function to define sorting.</param>
         /// <param name="aggregationFunc">Function to define aggregations.</param>
-        /// <param name="pageSize">Number of documents per page.</param>
-        /// <param name="pageIndex">Index of the page.</param>
+        /// <param name="pageSize">Number of documents returned, and the number pulled per scroll round trip.</param>
+        /// <param name="pageIndex">Zero-based page to return. Scrolling stops as soon as that page is complete.</param>
         /// <param name="scrollTime">Time to keep the scroll cursor open.</param>
-        /// <returns>A list of documents matching the query.</returns>
+        /// <returns>The documents on the requested page in sort order, empty when the page lies past the end of the result set.</returns>
         public async Task<IList<T>> ScrollSearchAsync(
              Func<QueryContainerDescriptor<T>, QueryContainer> queryFunc,
              Func<SortDescriptor<T>, IPromise<IList<ISort>>> sortFunc,
@@ -158,10 +158,11 @@ namespace ElasticTools
         {
             try
             {
+                // A scroll request may not carry "from": Elasticsearch answers 400 action_request_validation_exception.
+                // The offset is applied to the drained documents instead, so the only server-side knob is the batch size.
                 var searchDescriptor = new SearchDescriptor<T>()
                     .Index(_indexName)
                     .Sort(sortFunc)
-                    .From(pageIndex * pageSize)
                     .Size(pageSize)
                     .Query(q => queryFunc(q));
 
@@ -187,10 +188,14 @@ namespace ElasticTools
 
                 var documents = new List<T>();
                 var scrollId = initialSearchResponse.ScrollId;
+                var needed = (pageIndex + 1) * pageSize;
 
                 while (initialSearchResponse.IsValid && initialSearchResponse.Documents.Any())
                 {
                     documents.AddRange(initialSearchResponse.Documents);
+
+                    // Beyond the requested page the remaining hits are never read, so stop pulling.
+                    if (documents.Count >= needed) break;
 
                     var scrollResponse = await _client.ScrollAsync<T>(scrollTime, scrollId);
                     if (!scrollResponse.IsValid || scrollResponse.OriginalException != null)
@@ -208,7 +213,7 @@ namespace ElasticTools
                     HandleElasticsearchException(clearScrollResponse, "Clear scroll");
                 }
 
-                return documents;
+                return documents.Skip(pageIndex * pageSize).Take(pageSize).ToList();
             }
             catch (Exception ex)
             {

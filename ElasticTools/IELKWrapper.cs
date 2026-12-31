@@ -9,15 +9,15 @@ namespace ElasticTools
     public interface IELKWrapper<T> where T : class
     {
         /// <summary>
-        /// Pages through every document matching a query using the Elasticsearch scroll API.
+        /// Returns one page of a sorted query, pulling documents through the Elasticsearch scroll API until that page is complete.
         /// </summary>
         /// <param name="queryFunc">Builds the query.</param>
         /// <param name="sortFunc">Builds the sort; scroll requires a stable sort, so include a tiebreaker such as <c>Id</c>.</param>
         /// <param name="aggregationFunc">Optional aggregations, evaluated over the whole match set rather than one page.</param>
-        /// <param name="pageSize">Documents per scroll page.</param>
-        /// <param name="pageIndex">Zero-based page to start from; earlier pages are consumed and discarded.</param>
+        /// <param name="pageSize">Documents to return, and the number pulled per scroll round trip.</param>
+        /// <param name="pageIndex">Zero-based page to return; earlier pages are consumed and discarded.</param>
         /// <param name="scrollTime">How long the server keeps the scroll context alive, e.g. <c>"1m"</c>.</param>
-        /// <returns>All matching materialised across every page.</returns>
+        /// <returns>The requested page in sort order, empty when the page lies past the end of the result set.</returns>
         Task<IList<T>> ScrollSearchAsync(
           Func<QueryContainerDescriptor<T>, QueryContainer> queryFunc,
           Func<SortDescriptor<T>, IPromise<IList<ISort>>> sortFunc,

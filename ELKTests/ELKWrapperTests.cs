@@ -111,6 +111,66 @@ namespace ELKTests
             Assert.IsTrue(results.SequenceEqual(results.OrderByDescending(p => p.Age)), "Results should be sorted by Age in descending order.");
         }
 
+        // Sample ages sorted descending are 35, 30, 28, 25, 22, so each page below names an exact pair.
+        [TestMethod]
+        public async Task ScrollSearchAsync_PageIndexBeyondZero_ReturnsThatWindow()
+        {
+            var elkWrapper = new ELKWrapper<Person>(TestSettings, IndexName, IndexAlias);
+
+            var page = await elkWrapper.ScrollSearchAsync(
+                q => q.MatchAll(),
+                s => s.Descending(f => f.Age),
+                pageSize: 2,
+                pageIndex: 1);
+
+            CollectionAssert.AreEqual(new[] { 28, 25 }, page.Select(p => p.Age).ToArray(),
+                "pageIndex 1 must yield the third and fourth documents, not the whole match set.");
+        }
+
+        [TestMethod]
+        public async Task ScrollSearchAsync_FirstPage_IsLimitedToPageSize()
+        {
+            var elkWrapper = new ELKWrapper<Person>(TestSettings, IndexName, IndexAlias);
+
+            var page = await elkWrapper.ScrollSearchAsync(
+                q => q.MatchAll(),
+                s => s.Descending(f => f.Age),
+                pageSize: 2,
+                pageIndex: 0);
+
+            CollectionAssert.AreEqual(new[] { 35, 30 }, page.Select(p => p.Age).ToArray(),
+                "pageSize is a result limit, not only a scroll batch size.");
+        }
+
+        [TestMethod]
+        public async Task ScrollSearchAsync_LastPartialPage_ReturnsRemainingDocuments()
+        {
+            var elkWrapper = new ELKWrapper<Person>(TestSettings, IndexName, IndexAlias);
+
+            var page = await elkWrapper.ScrollSearchAsync(
+                q => q.MatchAll(),
+                s => s.Descending(f => f.Age),
+                pageSize: 2,
+                pageIndex: 2);
+
+            CollectionAssert.AreEqual(new[] { 22 }, page.Select(p => p.Age).ToArray(),
+                "The final page holds the single leftover document.");
+        }
+
+        [TestMethod]
+        public async Task ScrollSearchAsync_PagePastTheEnd_ReturnsEmptyWithoutThrowing()
+        {
+            var elkWrapper = new ELKWrapper<Person>(TestSettings, IndexName, IndexAlias);
+
+            var page = await elkWrapper.ScrollSearchAsync(
+                q => q.MatchAll(),
+                s => s.Descending(f => f.Age),
+                pageSize: 2,
+                pageIndex: 9);
+
+            Assert.AreEqual(0, page.Count, "A page beyond the last document is empty, not an error.");
+        }
+
         [TestMethod]
         public async Task ScrollSearchAsync_ShouldReturnResultsWithCustomQuery()
         {
