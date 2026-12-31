@@ -1,0 +1,133 @@
+name: Publish to NuGet
+
+# Publishing is driven by a release, not by a push to main, so an unreviewed commit can never
+# reach nuget.org. Cut the release from a commit whose CI run is already green.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-nuget
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: pack and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      ELASTIC_URL: http://localhost:9200
+      ELASTIC_USER: elastic
+      ELASTIC_PASS: citestpassword
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+    services:
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:7.17.29
+        env:
+          cluster.name: publish
+          node.name: publish-node
+          discovery.type: single-node
+          ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+          xpack.security.enabled: "true"
+          xpack.security.http.ssl.enabled: "false"
+          ELASTIC_PASSWORD: citestpassword
+        ports:
+          - 9200:9200
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # SourceLink records the commit and the tags it can find; a shallow clone would pack
+          # a repository URL with nothing navigable behind it.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Wait for Elasticsearch
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -sf -u "$ELASTIC_USER:$ELASTIC_PASS" \
+                 "$ELASTIC_URL/_cluster/health?wait_for_status=yellow&timeout=10s" >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Elasticsearch never became healthy" >&2
+          exit 1
+
+      - name: Restore
+        run: dotnet restore ElasticTools.sln -p:AuditPipeline=true
+
+      - name: Build
+        run: dotnet build ElasticTools.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test ElasticTools.sln -c Release --no-build
+
+      - name: Pack
+        run: dotnet pack ElasticTools/ElasticTools.csproj -c Release --no-build -o ./publish
+
+      # A package missing any of the three targets would install but be unusable for a whole
+      # class of projects. The SourceLink commit lives in the nuspec, not the core properties,
+      # and it must resolve upstream or every client's step-into-source lands on a 404.
+      - name: Verify package
+        run: |
+          set -euo pipefail
+          pkg=$(ls publish/*.nupkg)
+          echo "checking $pkg"
+          unzip -o -q "$pkg" -d extracted
+          for tfm in netstandard2.0 net8.0 net10.0; do
+            test -f "extracted/lib/$tfm/ElasticTools.dll" || { echo "missing lib/$tfm" >&2; exit 1; }
+          done
+          nuspec=extracted/ElasticTools.nuspec
+          for dep in Elasticsearch.Net NEST NEST.JsonNetSerializer; do
+            grep -q "id=\"$dep\"" "$nuspec" || { echo "nuspec lost dependency $dep" >&2; exit 1; }
+          done
+          if grep -q 'id="Microsoft.SourceLink' "$nuspec"; then
+            echo "build-only SourceLink leaked into the consumer dependency graph" >&2
+            exit 1
+          fi
+          commit=$(sed -n 's/.*commit="\([0-9a-f]\{40\}\)".*/\1/p' "$nuspec")
+          if [ -z "$commit" ]; then
+            echo "nuspec carries no SourceLink commit, so the package cannot be traced to source" >&2
+            exit 1
+          fi
+          git cat-file -e "${commit}^{commit}" || { echo "commit $commit is not in this repository" >&2; exit 1; }
+          echo "package has all three targets, three runtime dependencies, and commit $commit resolves"
+
+      # The release tag is what a client types into the Install-Package command, so it has to
+      # agree with the assembly version. Publishing 1.0.0 under a v1.0.1 release would be silent.
+      - name: Check tag against package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          want="${TAG#v}"
+          got=$(basename publish/*.nupkg .nupkg)
+          got="${got#ElasticTools.}"
+          if [ "$want" != "$got" ]; then
+            echo "release tag $TAG expects version $want but the package is $got" >&2
+            exit 1
+          fi
+
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "NUGET_API_KEY is not set on this repository. Add it with: gh secret set NUGET_API_KEY" >&2
+            exit 1
+          fi
+          dotnet nuget push publish/*.nupkg \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
