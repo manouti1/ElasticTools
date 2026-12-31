@@ -400,3 +400,7 @@ obj/
 # Common node modules locations
 /node_modules
 /wwwroot/node_modules
+
+### Local container output ###
+# Where "docker compose run --rm pack" writes the produced packages.
+dist/

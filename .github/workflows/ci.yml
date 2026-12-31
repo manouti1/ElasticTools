@@ -105,3 +105,32 @@ jobs:
           name: test-results
           path: '**/TestResults/test-results.trx'
           if-no-files-found: warn
+
+  # The host job proves the code; this one proves compose.yaml and the Dockerfile, which the
+  # maintainer cannot build on a machine whose antivirus re-signs the NuGet TLS connection.
+  docker:
+    name: docker compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # --exit-code-from makes a failing test fail the job instead of exiting 0 after
+      # tearing the stack down; --abort-on-container-exit stops Elasticsearch from idling.
+      - name: Build the image and run the suite inside it
+        run: docker compose up --build --abort-on-container-exit --exit-code-from tests tests
+
+      - name: Pack from the container
+        run: docker compose run --rm pack
+
+      - name: Upload the container-built package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nupkg-container
+          path: dist/*.nupkg
+          if-no-files-found: error
+
+      - name: Remove the stack
+        if: always()
+        run: docker compose down -v
